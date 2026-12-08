@@ -64,22 +64,57 @@ def default_camera(name: str = "cam01", extrinsic_delta=None):
 def project_points(cam, xyz, clip: bool = True):
     """TODO 7. Project (n, 3) vehicle-frame points into the image of ``cam`` (from make_camera).
 
-    1. camera coordinates: ``[X, Y, Z, 1] = cam["cam_from_vehicle"] @ [x, y, z, 1]``
+1. camera coordinates: ``[X, Y, Z, 1] = cam["cam_from_vehicle"] @ [x, y, z, 1]``
        (this 4x4 already contains ``inv(cam_to_velo) @ T_sensor_from_vehicle``);
-    2. valid = ``Z >= cam["near"]``; normalised ``a = X/Z, b = Y/Z`` (guard Z for invalid
+2. valid = ``Z >= cam["near"]``; normalised ``a = X/Z, b = Y/Z`` (guard Z for invalid
        points), ``r2 = a^2 + b^2``; also invalid when ``r2 > cam["r_max"]**2`` (beyond that
        radius the distortion polynomial folds back and gives wrong pixels);
-    3. ``k1, k2, p1, p2, k3 = cam["dist"]`` (OpenCV order);
+3. ``k1, k2, p1, p2, k3 = cam["dist"]`` (OpenCV order);
        ``radial = 1 + k1 r2 + k2 r2^2 + k3 r2^3``;
        ``xd = a radial + 2 p1 a b + p2 (r2 + 2 a^2)``; ``yd = b radial + p1 (r2 + 2 b^2) + 2 p2 a b``;
-    4. ``u = K[0,0] xd + K[0,1] yd + K[0,2]``, ``v = K[1,1] yd + K[1,2]``;
-    5. if ``clip``: also invalid when outside ``0 <= u < width``, ``0 <= v < height``.
+4. ``u = K[0,0] xd + K[0,1] yd + K[0,2]``, ``v = K[1,1] yd + K[1,2]``;
+5. if ``clip``: also invalid when outside ``0 <= u < width``, ``0 <= v < height``.
 
     Returns:
         ``(uv (n, 2) float with NaN where invalid, Z (n,) depth for every point, valid bool (n,))``.
     """
-    # TODO 7: write your code here (see README).
-    raise NotImplementedError("TODO 7")
+    pts = np.asarray(xyz, dtype=float).reshape(-1, 3)
+    n = pts.shape[0]
+    if n == 0:
+        return np.empty((0, 2), dtype=float), np.empty((0,), dtype=float), np.empty((0,), dtype=bool)
+
+    T = cam["cam_from_vehicle"]
+    cam_pts = pts @ T[:3, :3].T + T[:3, 3]
+    X, Y, Z = cam_pts[:, 0], cam_pts[:, 1], cam_pts[:, 2]
+
+    near = float(cam["near"])
+    r_max = float(cam["r_max"])
+    valid = Z >= near
+
+    safe_Z = np.where(valid, Z, 1.0)
+    a = X / safe_Z
+    b = Y / safe_Z
+    r2 = a * a + b * b
+
+    valid &= r2 <= r_max * r_max
+
+    k1, k2, p1, p2, k3 = [float(v) for v in cam["dist"]]
+    radial = 1.0 + r2 * (k1 + r2 * (k2 + r2 * k3))
+    xd = a * radial + 2.0 * p1 * a * b + p2 * (r2 + 2.0 * a * a)
+    yd = b * radial + p1 * (r2 + 2.0 * b * b) + 2.0 * p2 * a * b
+
+    K = cam["K"]
+    u = K[0, 0] * xd + K[0, 1] * yd + K[0, 2]
+    v = K[1, 1] * yd + K[1, 2]
+
+    if clip:
+        w = float(cam["width"])
+        h = float(cam["height"])
+        valid &= (u >= 0.0) & (u < w) & (v >= 0.0) & (v < h)
+
+    uv = np.column_stack([u, v])
+    uv[~valid] = np.nan
+    return uv, Z, valid
 
 
 def project_point(cam, p, clip: bool = True):

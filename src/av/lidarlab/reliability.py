@@ -28,5 +28,26 @@ def reliability_flag(frame_stats, thresholds=None):
     Skip a signal that is missing or None. Any signal below its ``unreliable`` threshold -> UNRELIABLE;
     else any below its ``degraded`` threshold -> DEGRADED; else NORMAL.
     """
-    # Bonus C: write your code here (see README).
-    raise NotImplementedError("Bonus C")
+    cfg = DEFAULT_THRESHOLDS if thresholds is None else thresholds
+    degraded = False
+
+    for key in SIGNALS:
+        if not frame_stats or key not in frame_stats:
+            continue
+        val = frame_stats[key]
+        if val is None:
+            continue
+
+        sig_cfg = cfg.get(key)
+        if not sig_cfg:
+            continue
+
+        unreliable_thr = sig_cfg.get("unreliable")
+        degraded_thr = sig_cfg.get("degraded")
+
+        if unreliable_thr is not None and val < unreliable_thr:
+            return UNRELIABLE
+        if degraded_thr is not None and val < degraded_thr:
+            degraded = True
+
+    return DEGRADED if degraded else NORMAL

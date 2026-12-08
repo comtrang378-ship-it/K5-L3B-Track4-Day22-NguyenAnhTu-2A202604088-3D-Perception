@@ -108,8 +108,122 @@ def ransac_ground(xyz, iters: int = 100, dist: float = 0.15, seed=1, max_range: 
     Returns:
         dict ``{normal [a, b, c], d, inliers (count of best RANSAC plane), candidates (m), height (n,) float32}``.
     """
-    # TODO 2: write your code here (see README).
-    raise NotImplementedError("TODO 2")
+
+    p = np.asarray(xyz, dtype=np.float32).reshape(-1, 3)
+    pd = p.astype(np.float64)
+
+    # Bước 1: Lọc các điểm trong phạm vi max_range
+    near = np.nonzero(
+        pd[:, 0] ** 2 + pd[:, 1] ** 2 <= max_range ** 2
+    )[0]
+
+    stride = max(1, len(near) // sample)
+    candidate_indices = near[::stride]
+    cand = pd[candidate_indices]
+
+    m = len(cand)
+    cx, cy, cz = cand[:, 0], cand[:, 1], cand[:, 2]
+
+    # Bước 2: Khởi tạo RANSAC
+    rng = np.random.default_rng(seed)
+    best = None
+    best_count = -1
+
+    if m >= 3:
+        for _ in range(iters):
+            # Chọn 3 điểm khác nhau
+            indices = rng.choice(m, size=3, replace=False)
+            p0, p1, p2 = cand[indices]
+
+            # Tính vector pháp tuyến bằng tích có hướng
+            normal = np.cross(p1 - p0, p2 - p0)
+            length = np.linalg.norm(normal)
+
+            # Bỏ qua 3 điểm thẳng hàng hoặc gần thẳng hàng
+            if length < 1e-9:
+                continue
+
+            normal = normal / length
+            a, b, c = normal
+
+            # Đảm bảo pháp tuyến hướng lên trên
+            if c < 0:
+                a, b, c = -a, -b, -c
+
+            # Bỏ mặt phẳng quá nghiêng
+            if c < min_normal_z:
+                continue
+
+            # Tính d trong phương trình ax + by + cz + d = 0
+            d = -(a * p0[0] + b * p0[1] + c * p0[2])
+
+            # Đếm số điểm nằm gần mặt phẳng
+            distances = np.abs(
+                a * cx + b * cy + c * cz + d
+            )
+            inlier_mask = distances <= dist
+            count = int(np.count_nonzero(inlier_mask))
+
+            # Lưu mặt phẳng tốt nhất
+            if count > best_count:
+                best_count = count
+                best = (float(a), float(b), float(c), float(d))
+
+    # Bước 3: Fallback nếu không tìm được mặt phẳng
+    if best is None:
+        if m > 0:
+            z0 = float(np.percentile(cz, 5))
+        else:
+            z0 = 0.0
+
+        best = (0.0, 0.0, 1.0, -z0)
+        best_count = 0
+
+    a, b, c, d = best
+
+    # Bước 4: Tinh chỉnh mặt phẳng bằng Least Squares
+    inlier_mask = np.abs(
+        a * cx + b * cy + c * cz + d
+    ) <= dist
+
+    if np.count_nonzero(inlier_mask) >= 3:
+        inlier_points = cand[inlier_mask]
+
+        x = inlier_points[:, 0]
+        y = inlier_points[:, 1]
+        z = inlier_points[:, 2]
+
+        # Tìm z = p*x + q*y + r
+        A = np.column_stack((x, y, np.ones(len(x))))
+        solution, _, _, _ = np.linalg.lstsq(A, z, rcond=None)
+
+        pp, qq, rr = solution
+
+        # Chuyển sang phương trình mặt phẳng chuẩn hóa
+        L = math.sqrt(pp * pp + qq * qq + 1.0)
+
+        na = -pp / L
+        nb = -qq / L
+        nc = 1.0 / L
+        nd = -rr / L
+
+        # Chỉ chấp nhận nếu mặt phẳng không quá nghiêng
+        if nc >= min_normal_z:
+            a, b, c, d = float(na), float(nb), float(nc), float(nd)
+
+    # Bước 5: Tính signed distance cho TẤT CẢ điểm đầu vào
+    height = (
+        a * pd[:, 0] + b * pd[:, 1] + c * pd[:, 2] + d
+    ).astype(np.float32)
+
+    return {
+        "normal": [a, b, c],
+        "d": d,
+        "inliers": best_count,
+        "candidates": m,
+        "height": height
+    }
+
 
 
 def plane_z(g, x, y):

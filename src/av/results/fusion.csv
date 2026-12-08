@@ -1,0 +1,5 @@
+setting,scope,before_precision,before_recall,after_precision,after_recall,tp_before,fp_before,fn_before,tp_after,fp_after,fn_after
+easy,all,0.069421,0.833333,0.104339,0.801587,210,2815,42,202,1734,50
+easy,fov,0.087175,0.845528,0.923077,0.780488,104,1089,19,96,8,27
+hard,all,0.07327,0.707843,0.104041,0.641176,361,4566,149,327,2816,183
+hard,fov,0.096311,0.743083,0.916667,0.608696,188,1764,65,154,14,99

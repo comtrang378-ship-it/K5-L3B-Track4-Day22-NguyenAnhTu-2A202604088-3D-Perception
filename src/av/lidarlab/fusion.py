@@ -26,13 +26,27 @@ MISS_RATE = 0.10    # fraction of visible objects the "camera detector" misses
 def iou_2d(a, b) -> float:
     """TODO 8. Intersection-over-union of two axis-aligned image boxes ``(x1, y1, x2, y2)``.
 
-    1. intersection width ``iw = min(a.x2, b.x2) - max(a.x1, b.x1)`` and height ``ih`` likewise;
+1. intersection width ``iw = min(a.x2, b.x2) - max(a.x1, b.x1)`` and height ``ih`` likewise;
        if ``iw <= 0`` or ``ih <= 0`` the boxes do not overlap -> ``0.0``;
-    2. ``inter = iw * ih``; ``union = area(a) + area(b) - inter`` with ``area = max(0, x2-x1) * max(0, y2-y1)``;
-    3. return ``inter / union``, or ``0.0`` when ``union <= 0`` (degenerate boxes).
+2. ``inter = iw * ih``; ``union = area(a) + area(b) - inter`` with ``area = max(0, x2-x1) * max(0, y2-y1)``;
+3. return ``inter / union``, or ``0.0`` when ``union <= 0`` (degenerate boxes).
     """
-    # TODO 8: write your code here (see README).
-    raise NotImplementedError("TODO 8")
+    ax1, ay1, ax2, ay2 = a
+    bx1, by1, bx2, by2 = b
+
+    iw = min(ax2, bx2) - max(ax1, bx1)
+    ih = min(ay2, by2) - max(ay1, by1)
+    if iw <= 0.0 or ih <= 0.0:
+        return 0.0
+
+    inter = iw * ih
+    area_a = max(0.0, ax2 - ax1) * max(0.0, ay2 - ay1)
+    area_b = max(0.0, bx2 - bx1) * max(0.0, by2 - by1)
+    union = area_a + area_b - inter
+    if union <= 0.0:
+        return 0.0
+
+    return float(inter / union)
 
 
 def box_2d(cam, b):
